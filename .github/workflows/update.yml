@@ -1,0 +1,55 @@
+name: Mettre à jour la galerie
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # toutes les heures (heure UTC)
+  workflow_dispatch:
+    inputs:
+      full_sync:
+        description: "Tout reconstruire (retire les images des messages supprimés)"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: gallery
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Récupérer les images depuis Discord
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          FULL_SYNC: ${{ inputs.full_sync && '1' || '0' }}
+        run: node scripts/fetch.mjs
+
+      - name: Enregistrer les nouvelles images
+        run: |
+          git config user.name "gallery-bot"
+          git config user.email "gallery-bot@users.noreply.github.com"
+          git add -A site
+          git diff --cached --quiet || (git commit -m "Galerie : mise à jour automatique" && git push)
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
