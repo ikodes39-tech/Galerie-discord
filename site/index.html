@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galerie</title>
+<style>
+  :root {
+    --bg: #111214; --panel: #1b1c1f; --line: #2b2d31; --text: #e8e9ec; --muted: #9a9ca3;
+    --accent: #7c8cff; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(17,18,20,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1500px; margin: 0 auto; padding: 16px 20px 12px; }
+  h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: -.01em; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .chip { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 5px 13px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chip span { color: var(--muted); margin-left: 4px; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip[aria-pressed="true"] span { color: rgba(255,255,255,.8); }
+
+  main { max-width: 1500px; margin: 0 auto; padding: 20px; }
+  .grid { columns: 280px; column-gap: 14px; }
+  .card { break-inside: avoid; margin: 0 0 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; cursor: zoom-in; transition: transform .15s, border-color .15s; }
+  .card:hover { transform: translateY(-2px); border-color: #3a3d44; }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card img { display: block; width: 100%; height: auto; background: #1f2024; }
+  .card.spoiler img { filter: blur(24px); }
+  .cap { padding: 9px 12px 11px; font-size: 13px; }
+  .cap .who { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+  .cap .who b { color: var(--text); font-weight: 600; }
+  .cap p { margin: 4px 0 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; word-break: break-word; }
+  .empty { color: var(--muted); text-align: center; padding: 80px 0; }
+  #more { height: 1px; }
+
+  .lb { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.93); display: none; grid-template-columns: 1fr 340px; }
+  .lb.open { display: grid; }
+  .lb-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 24px 64px; }
+  .lb-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+  .lb-side { background: var(--panel); border-left: 1px solid var(--line); padding: 56px 20px 20px; overflow-y: auto; }
+  .lb-side .who b { display: block; font-size: 15px; }
+  .lb-side .when, .lb-side .chan { color: var(--muted); font-size: 13px; }
+  .lb-side p { white-space: pre-wrap; word-break: break-word; margin: 14px 0; }
+  .lb-side a { color: var(--accent); font-size: 13px; text-decoration: none; }
+  .lb-side .count { color: var(--muted); font-size: 12px; margin-top: 18px; }
+  .btn { position: absolute; background: rgba(255,255,255,.08); color: #fff; border: 0; width: 44px; height: 44px; border-radius: 50%; font-size: 22px; cursor: pointer; display: grid; place-items: center; }
+  .btn:hover { background: rgba(255,255,255,.18); }
+  .prev { left: 12px; top: 50%; translate: 0 -50%; }
+  .next { right: 12px; top: 50%; translate: 0 -50%; }
+  .close { right: 12px; top: 12px; position: fixed; z-index: 11; }
+  @media (max-width: 800px) {
+    .lb { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+    .lb-stage { padding: 56px 8px 8px; }
+    .lb-side { border-left: 0; border-top: 1px solid var(--line); padding: 14px 16px; max-height: 38vh; }
+    .prev, .next { top: auto; bottom: 8px; translate: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1 id="title">Galerie</h1>
+    <div class="meta" id="meta">Chargement…</div>
+    <div class="filters" id="filters" role="toolbar" aria-label="Filtrer par salon"></div>
+  </div>
+</header>
+<main>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>Aucune image pour l’instant.</div>
+  <div id="more"></div>
+</main>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Visionneuse">
+  <div class="lb-stage">
+    <img id="lb-img" alt="">
+    <button class="btn prev" id="prev" aria-label="Image précédente">‹</button>
+    <button class="btn next" id="next" aria-label="Image suivante">›</button>
+  </div>
+  <aside class="lb-side">
+    <div class="who"><b id="lb-author"></b></div>
+    <div class="chan" id="lb-chan"></div>
+    <div class="when" id="lb-date"></div>
+    <p id="lb-text"></p>
+    <a id="lb-link" target="_blank" rel="noopener">Voir le message sur Discord ↗</a>
+    <div class="count" id="lb-count"></div>
+  </aside>
+  <button class="btn close" id="close" aria-label="Fermer">✕</button>
+</div>
+
+<script>
+const PAGE = 60;
+const $ = (id) => document.getElementById(id);
+const fmtDate = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+const fmtFull = (d) => new Date(d).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
+
+let data = { items: [], channels: [] }, list = [], shown = 0, current = -1, filter = "all";
+const chanName = (id) => (data.channels.find((c) => c.id === id) || {}).name || "";
+
+// Le texte des messages est affiché tel quel ; on retire juste la syntaxe Discord la plus courante.
+const clean = (s) => (s || "")
+  .replace(/<a?:(\w+):\d+>/g, ":$1:")
+  .replace(/<[@#][!&]?\d+>/g, "@…")
+  .replace(/https?:\/\/\S+\.(png|jpe?g|gif|webp)(\?\S*)?/gi, "")
+  .replace(/\*\*|__|~~|\|\|/g, "")
+  .trim();
+
+function renderFilters() {
+  const counts = {};
+  data.items.forEach((i) => (counts[i.channel] = (counts[i.channel] || 0) + 1));
+  const opts = [{ id: "all", name: "Tout", n: data.items.length },
+    ...data.channels.map((c) => ({ id: c.id, name: "#" + c.name, n: counts[c.id] || 0 }))];
+  $("filters").replaceChildren(...opts.map((o) => {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.setAttribute("aria-pressed", o.id === filter);
+    b.append(o.name);
+    const s = document.createElement("span"); s.textContent = o.n; b.append(s);
+    b.onclick = () => { filter = o.id; renderFilters(); reset(); };
+    return b;
+  }));
+  $("filters").hidden = data.channels.length < 2;
+}
+
+function card(item, index) {
+  const el = document.createElement("article");
+  el.className = "card" + (item.spoiler ? " spoiler" : "");
+  el.tabIndex = 0;
+  const img = document.createElement("img");
+  img.loading = "lazy"; img.decoding = "async"; img.src = item.src;
+  img.alt = clean(item.content).slice(0, 120) || `Image de ${item.author}`;
+  if (item.w && item.h) { img.width = item.w; img.height = item.h; }
+  const cap = document.createElement("div"); cap.className = "cap";
+  const who = document.createElement("div"); who.className = "who";
+  const b = document.createElement("b"); b.textContent = item.author;
+  const d = document.createElement("time"); d.textContent = fmtDate(item.date);
+  who.append(b, d); cap.append(who);
+  const text = clean(item.content);
+  if (text) { const p = document.createElement("p"); p.textContent = text; cap.append(p); }
+  el.append(img, cap);
+  el.onclick = () => openLb(index);
+  el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLb(index); } };
+  return el;
+}
+
+function renderMore() {
+  const frag = document.createDocumentFragment();
+  list.slice(shown, shown + PAGE).forEach((it, k) => frag.append(card(it, shown + k)));
+  shown = Math.min(shown + PAGE, list.length);
+  $("grid").append(frag);
+}
+
+function reset() {
+  list = filter === "all" ? data.items : data.items.filter((i) => i.channel === filter);
+  shown = 0; $("grid").replaceChildren(); $("empty").hidden = list.length > 0;
+  renderMore();
+}
+
+new IntersectionObserver((e) => { if (e[0].isIntersecting && shown < list.length) renderMore(); },
+  { rootMargin: "1200px" }).observe($("more"));
+
+function show(i) {
+  current = (i + list.length) % list.length;
+  const it = list[current];
+  $("lb-img").src = it.src;
+  $("lb-img").alt = clean(it.content).slice(0, 120) || `Image de ${it.author}`;
+  $("lb-author").textContent = it.author;
+  $("lb-chan").textContent = data.channels.length > 1 ? "#" + chanName(it.channel) : "";
+  $("lb-date").textContent = fmtFull(it.date);
+  $("lb-text").textContent = clean(it.content);
+  $("lb-link").hidden = !it.link; if (it.link) $("lb-link").href = it.link;
+  $("lb-count").textContent = `${current + 1} / ${list.length}`;
+  [list[current + 1], list[current - 1]].forEach((n) => { if (n) new Image().src = n.src; });
+}
+function openLb(i) { show(i); $("lb").classList.add("open"); document.body.style.overflow = "hidden"; $("close").focus(); }
+function closeLb() { $("lb").classList.remove("open"); document.body.style.overflow = ""; }
+$("prev").onclick = () => show(current - 1);
+$("next").onclick = () => show(current + 1);
+$("close").onclick = closeLb;
+$("lb").onclick = (e) => { if (e.target.classList.contains("lb-stage")) closeLb(); };
+document.addEventListener("keydown", (e) => {
+  if (!$("lb").classList.contains("open")) return;
+  if (e.key === "Escape") closeLb();
+  if (e.key === "ArrowLeft") show(current - 1);
+  if (e.key === "ArrowRight") show(current + 1);
+});
+let tx = null;
+$("lb").addEventListener("touchstart", (e) => (tx = e.touches[0].clientX), { passive: true });
+$("lb").addEventListener("touchend", (e) => {
+  if (tx === null) return;
+  const dx = e.changedTouches[0].clientX - tx; tx = null;
+  if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+});
+
+fetch("data.json", { cache: "no-store" })
+  .then((r) => (r.ok ? r.json() : Promise.reject()))
+  .then((d) => {
+    data = d;
+    document.title = $("title").textContent = d.title || "Galerie";
+    $("meta").textContent = `${d.items.length} image${d.items.length > 1 ? "s" : ""}` +
+      (d.updated ? ` · mise à jour le ${fmtFull(d.updated)}` : "");
+    renderFilters(); reset();
+  })
+  .catch(() => { $("meta").textContent = "La galerie n’a pas encore été générée."; $("empty").hidden = false; });
+</script>
+</body>
+</html>
